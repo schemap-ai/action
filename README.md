@@ -1,3 +1,5 @@
+![schemap action](.github/og.png)
+
 # schemap pull request action
 
 Checks the [schemap](https://schemap.marlonmartin.com) maps a pull request changes, and comments on the pull request with a preview image, a link to the interactive map, what changed and any problems. One comment per pull request, updated on every push. An invalid map fails the check.
