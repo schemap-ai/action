@@ -1,0 +1,88 @@
+name: schemap maps
+description: Validate and render the schemap maps a pull request changes, and comment with a preview, a link to the interactive map and what changed.
+author: decimozs
+branding:
+  icon: map
+  color: purple
+
+inputs:
+  token:
+    description: Token used to comment on the pull request (needs pull-requests write).
+    default: ${{ github.token }}
+  paths:
+    description: Glob of the map files to check, relative to the repository root.
+    default: .schemap/**/map.json
+  fail-on-error:
+    description: Fail the check when a changed map has validation errors.
+    default: "true"
+  comment:
+    description: Post or update the pull request comment.
+    default: "true"
+  preview:
+    description: >-
+      Where the interactive maps go. "artifact": a download on the workflow run. "pages": published to the
+      gh-pages branch under pr-<number>/ so the link opens in the browser, and removed when the pull request
+      closes (needs contents write; GitHub Pages sites are public, even for private repositories, unless you
+      are on GitHub Enterprise).
+    default: artifact
+  pages-url:
+    description: Base URL of the GitHub Pages site, when it is not https://<owner>.github.io/<repo>/.
+    default: ""
+
+outputs:
+  maps:
+    description: Number of changed maps.
+    value: ${{ steps.prepare.outputs.maps }}
+  errors:
+    description: Number of changed maps with validation errors.
+    value: ${{ steps.prepare.outputs.errors }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - if: github.event.action == 'closed' && inputs.preview == 'pages'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/run.mjs" cleanup
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+
+    - id: prepare
+      if: github.event.action != 'closed'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/run.mjs" prepare
+      env:
+        INPUT_PATHS: ${{ inputs.paths }}
+
+    - id: upload
+      if: github.event.action != 'closed' && inputs.preview == 'artifact' && steps.prepare.outputs.delivered != '0'
+      uses: actions/upload-artifact@v4
+      with:
+        name: schemap-maps
+        path: ${{ steps.prepare.outputs.out-dir }}
+        retention-days: 30
+
+    - id: publish
+      if: github.event.action != 'closed' && inputs.preview == 'pages' && steps.prepare.outputs.delivered != '0'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/run.mjs" publish
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        PAGES_URL: ${{ inputs.pages-url }}
+
+    - if: github.event.action != 'closed' && inputs.comment == 'true'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/run.mjs" comment
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        PREVIEW_URL: ${{ steps.publish.outputs.url }}
+
+    - if: github.event.action != 'closed' && inputs.fail-on-error == 'true' && steps.prepare.outputs.errors != '0'
+      shell: bash
+      run: |
+        echo "::error::${{ steps.prepare.outputs.errors }} changed map(s) have validation errors"
+        exit 1
