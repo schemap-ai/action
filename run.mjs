@@ -1,5 +1,5 @@
 // schemap pull request action. `prepare`: find the maps the PR changes, diff each against the base, validate and
-// deliver it. `comment`: post or update one PR comment with the results. Uses the CLI bundled in bin/, so it
+// deliver it. `comment`: post or update one PR comment with the results. Uses the bundled CLI, so it
 // needs nothing but Node 22.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const CLI = resolve(here, 'bin/schemap.mjs');
+// bin/ in schemap-ai/action, where a release puts the bundle; skill/bin/ beside action/ in this repository
+const CLI = [resolve(here, 'bin/schemap.mjs'), resolve(here, '../skill/bin/schemap.mjs')].find((p) => existsSync(p));
 const MARKER = '<!-- schemap:pr -->';
 const temp = process.env.RUNNER_TEMP ?? '/tmp';
 const OUT = join(temp, 'schemap-maps');
